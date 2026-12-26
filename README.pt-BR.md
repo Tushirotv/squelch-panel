@@ -30,7 +30,7 @@ O Squelch Panel é um plugin gratuito e de código aberto para o OBS Studio no W
 
 Você precisa do Windows 10 ou 11 (64 bits) e do OBS Studio 33. Foi testado no 33.0.3.
 
-1. Baixe `squelch-panel-<versão>-windows-x64.zip` na página Releases.
+1. Baixe `squelch-panel-<versão>-windows-x64.zip` na [página Releases](https://github.com/Tushirotv/squelch-panel/releases).
 2. Feche o OBS.
 3. Extraia o zip em `C:\ProgramData\obs-studio\plugins`. Se a pasta não existir, crie. O resultado é `C:\ProgramData\obs-studio\plugins\squelch-panel\squelch-panel.dll`.
 4. Abra o OBS e ligue os painéis no menu **Painéis**: **Multistream**, **Chat** e **Informações da live**.
