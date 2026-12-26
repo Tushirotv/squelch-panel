@@ -99,6 +99,9 @@ int testarContas(const QString &porta, const QString &pasta)
 	conferir(t.estado() == Conta::Estado::Desligada && t.config().app == "embutido", "twitch: sem app proprio, usa o do plugin");
 	t.carregar({"proprio", "", "", "", ""});
 	conferir(t.config().app == "proprio", "twitch: app proprio tem preferencia");
+	enderecos().twitchAppAntigo = "antigo";
+	t.carregar({"antigo", "", "renovar-antigo", "canal", "1"});
+	conferir(t.config().app == "embutido" && t.config().renovar.isEmpty() && t.estado() == Conta::Estado::Desligada, "twitch: app antigo do plugin da lugar ao novo");
 	enderecos().twitchApp.clear();
 	t.definirApp("errado", "");
 	t.autorizar();

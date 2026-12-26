@@ -17,6 +17,7 @@ struct Enderecos {
 	QString kickId = "https://id.kick.com/oauth", kickApi = "https://api.kick.com/public";
 	QString googleEntrar = "https://accounts.google.com/o/oauth2/v2/auth", googleId = "https://oauth2.googleapis.com";
 	QString youtubeApi = "https://youtube.googleapis.com/youtube/v3", youtubeEnvio = "https://youtube.googleapis.com/upload/youtube/v3";
+	QString twitchAppAntigo; // o primeiro, cadastrado como Confidencial: nao renova a autorizacao
 	QString twitchApp; // Client ID do Squelch Panel na Twitch: publico, sem segredo. Usado por quem nao cadastrou um app proprio
 };
 Enderecos &enderecos();
