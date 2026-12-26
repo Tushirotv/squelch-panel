@@ -1,5 +1,6 @@
 #pragma once
 #include <QList>
+#include <QPair>
 #include <QRect>
 #include "destino.hpp"
 
@@ -40,6 +41,10 @@ bool salvarContas(const QList<ConfigConta> &lista);
 struct ConfigInfo {
 	QString titulo, categoria, descricao, privacidade, capa; // privacidade vazia = nao mudar
 	bool marcadas[3] = {true, true, true};
+	QList<QPair<QString, QString>> jogosKick; // jogo na Twitch, nome dele na Kick: so os que tem nome diferente
+
+	QString naKick(const QString &jogo) const; // o proprio nome, se nao houver outro escolhido
+	void lembrarNaKick(const QString &jogo, const QString &nome); // nome vazio: esquece
 };
 ConfigInfo lerInfo();
 bool salvarInfo(const ConfigInfo &c);

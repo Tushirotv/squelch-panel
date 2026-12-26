@@ -9,6 +9,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QFormLayout>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTimer>
@@ -191,6 +193,31 @@ int testarContas(const QString &porta, const QString &pasta)
 	painel->categoria_->setText("Squad");
 	aplicar();
 	conferir(painel->resultado_[0].startsWith("Info.Aplicada") && painel->resultado_[1] == "Info.SemCategoria" && controle("{}").value("kick").toObject().value("stream_title") == "Outro titulo", "kick: categoria que nao existe la e avisada, titulo muda");
+	using Jogo = PainelInfo::Jogo;
+	auto conferiu = [&](Jogo a, Jogo b) { return ate([&] { return painel->jogoEstado_[0] == a && painel->jogoEstado_[1] == b; }); };
+	conferir(conferiu(Jogo::Achou, Jogo::NaoAchou) && painel->jogoAchado_[0] == "Squad" && painel->parecidosKick_ == QStringList{"Squad: Kick"} && painel->form_->isRowVisible(painel->naKick_), "jogo: achado na Twitch; na Kick oferece o parecido");
+	painel->naKick_->setCurrentIndex(1);
+	painel->escolherNaKick(1);
+	conferir(conferiu(Jogo::Achou, Jogo::Achou) && painel->jogoAchado_[1] == "Squad: Kick" && lerInfo().naKick("squad") == "Squad: Kick", "jogo: o nome escolhido para a Kick fica guardado");
+	aplicar();
+	e = controle("{}");
+	conferir(painel->resultado_[1].startsWith("Info.Aplicada") && e.value("kick").toObject().value("category_id").toInt() == 21 && e.value("twitch").toObject().value("game_id") == "9", "jogo: cada plataforma recebe o seu");
+	painel->show();
+	esperar(200);
+	painel->grab().save(QDir(pasta).filePath("painel-jogo.png"));
+	painel->escolherNaKick(0);
+	conferir(conferiu(Jogo::Achou, Jogo::NaoAchou) && lerInfo().jogosKick.isEmpty(), "jogo: escolher outro esquece o anterior");
+	painel->categoria_->setText("Counter-Strike");
+	conferir(ate([&] { return painel->parecidosKick_ == QStringList{"Counter Strike"}; }), "jogo: nome escrito diferente e achado por uma palavra");
+	painel->categoria_->setText("jogo que nao existe");
+	conferir(ate([&] { return painel->jogo_->text().count("Info.Jogo.NaoAchei") == 2; }) && !painel->form_->isRowVisible(painel->naKick_), "jogo: inexistente avisado nas duas");
+	controle(R"({"erro":{"/kapi/v2/categories":[500,"x"]}})");
+	painel->categoria_->setText("Squad");
+	conferir(conferiu(Jogo::Achou, Jogo::SemResposta), "jogo: plataforma sem resposta avisada");
+	controle(R"({"erro":{}})");
+	painel->categoria_->clear();
+	conferir(conferiu(Jogo::Nada, Jogo::Nada) && !painel->form_->isRowVisible(painel->jogo_), "jogo: sem categoria, nada aparece");
+	painel->categoria_->setText("Squad");
 	controle(R"({"erro":{"/yt/videos":[403,"quotaExceeded"]}})");
 	aplicar();
 	conferir(painel->resultado_[2] == "Info.Cota", "youtube: cota avisada");

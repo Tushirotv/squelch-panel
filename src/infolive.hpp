@@ -16,6 +16,8 @@ struct Categoria {
 
 Resultado explicar(int codigo, const QByteArray &corpo);
 void procurarCategorias(Conta &c, const QString &texto, std::function<void(int codigo, const QList<Categoria> &)> fim); // Twitch ou Kick
+// Procura o jogo pelo nome exato. Sem ele, devolve os parecidos para a pessoa escolher
+void conferirCategoria(Conta &c, const QString &nome, std::function<void(int codigo, const QString &achada, const QList<Categoria> &parecidas)> fim);
 void lerTwitch(Conta &c, std::function<void(const QString &titulo, const QString &categoria)> fim);
 
 void aplicarTwitch(Conta &c, const ConfigInfo &i, Fim fim);

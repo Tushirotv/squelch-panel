@@ -205,6 +205,24 @@ bool salvarContas(const QList<ConfigConta> &lista)
 	return ok;
 }
 
+QString ConfigInfo::naKick(const QString &jogo) const
+{
+	for (const auto &j : jogosKick)
+		if (j.first.compare(jogo, Qt::CaseInsensitive) == 0)
+			return j.second;
+	return jogo;
+}
+
+void ConfigInfo::lembrarNaKick(const QString &jogo, const QString &nome)
+{
+	jogosKick.removeIf([&](const auto &j) { return j.first.compare(jogo, Qt::CaseInsensitive) == 0; });
+	if (jogo.isEmpty() || nome.isEmpty())
+		return;
+	jogosKick.append({jogo, nome});
+	while (jogosKick.size() > 100)
+		jogosKick.removeFirst();
+}
+
 ConfigInfo lerInfo()
 {
 	ConfigInfo c;
@@ -222,6 +240,13 @@ ConfigInfo lerInfo()
 		obs_data_set_default_bool(d, PLATAFORMAS[i], true);
 		c.marcadas[i] = obs_data_get_bool(d, PLATAFORMAS[i]);
 	}
+	obs_data_array_t *jogos = obs_data_get_array(d, "jogos_kick");
+	for (size_t i = 0; i < obs_data_array_count(jogos); i++) {
+		obs_data_t *j = obs_data_array_item(jogos, i);
+		c.lembrarNaKick(QString::fromUtf8(obs_data_get_string(j, "jogo")), QString::fromUtf8(obs_data_get_string(j, "kick")));
+		obs_data_release(j);
+	}
+	obs_data_array_release(jogos);
 	obs_data_release(d);
 	return c;
 }
@@ -239,6 +264,16 @@ bool salvarInfo(const ConfigInfo &c)
 	obs_data_set_string(d, "capa", c.capa.toUtf8().constData());
 	for (int i = 0; i < 3; i++)
 		obs_data_set_bool(d, PLATAFORMAS[i], c.marcadas[i]);
+	obs_data_array_t *jogos = obs_data_array_create();
+	for (const auto &par : c.jogosKick) {
+		obs_data_t *j = obs_data_create();
+		obs_data_set_string(j, "jogo", par.first.toUtf8().constData());
+		obs_data_set_string(j, "kick", par.second.toUtf8().constData());
+		obs_data_array_push_back(jogos, j);
+		obs_data_release(j);
+	}
+	obs_data_set_array(d, "jogos_kick", jogos);
+	obs_data_array_release(jogos);
 	const bool ok = obs_data_save_json_safe(d, arquivo.constData(), "tmp", nullptr);
 	obs_data_release(d);
 	return ok;

@@ -68,6 +68,15 @@ PainelInfo::PainelInfo(Contas *contas, QWidget *pai) : QWidget(pai), contas_(con
 	categoria_->setCompleter(sugestoes_);
 	form->addRow(T("Info.TituloLive"), titulo_);
 	form->addRow(T("Info.Categoria"), categoria_);
+	jogo_ = new QLabel(folha);
+	jogo_->setWordWrap(true);
+	form->addRow(QString(), jogo_);
+	naKick_ = new QComboBox(folha);
+	naKick_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	naKick_->setMinimumContentsLength(12);
+	naKick_->setToolTip(T("Info.Jogo.NaKick.Dica"));
+	form->addRow(T("Info.Jogo.NaKick"), naKick_);
+	form_ = form;
 	form->addRow(negrito("Info.SoYouTube", folha));
 	descricao_ = new QPlainTextEdit(folha);
 	descricao_->setPlaceholderText(T("Info.Descricao.Dica"));
@@ -139,6 +148,15 @@ PainelInfo::PainelInfo(Contas *contas, QWidget *pai) : QWidget(pai), contas_(con
 	connect(titulo_, &QLineEdit::textChanged, this, &PainelInfo::atualizar);
 	connect(categoria_, &QLineEdit::textChanged, this, mexeu);
 	connect(categoria_, &QLineEdit::textEdited, this, [this] { digitando_.start(); });
+	conferindo_.setSingleShot(true);
+	conferindo_.setInterval(700);
+	connect(&conferindo_, &QTimer::timeout, this, &PainelInfo::conferirJogo);
+	connect(categoria_, &QLineEdit::textChanged, this, [this] {
+		limparJogo(); // o que esta na tela era do nome anterior
+		conferindo_.start();
+	});
+	connect(categoria_, &QLineEdit::editingFinished, this, [this] { conferindo_.start(); });
+	connect(naKick_, &QComboBox::activated, this, &PainelInfo::escolherNaKick);
 	connect(descricao_, &QPlainTextEdit::textChanged, this, mexeu);
 	connect(privacidade_, &QComboBox::currentIndexChanged, this, mexeu);
 	connect(capa_, &QPushButton::clicked, this, &PainelInfo::escolherCapa);
@@ -160,6 +178,7 @@ PainelInfo::PainelInfo(Contas *contas, QWidget *pai) : QWidget(pai), contas_(con
 		connect(c, &Conta::abrir, this, [](const QUrl &pagina) { QDesktopServices::openUrl(pagina); });
 	obs_frontend_add_event_callback(aoEvento, this);
 	mostrarCapa();
+	mostrarJogo();
 	atualizar();
 }
 
@@ -174,6 +193,8 @@ void PainelInfo::encerrar()
 		guardar();
 	salvando_.stop();
 	digitando_.stop();
+	conferindo_.stop();
+	vezJogo_++;
 	carregado_ = false;
 	obs_frontend_remove_event_callback(aoEvento, this);
 }
@@ -209,6 +230,7 @@ void PainelInfo::carregar()
 	}
 	leuTwitch_ = false;
 	carregado_ = true;
+	jogoConferido_.clear();
 	mostrarCapa();
 	atualizar();
 }
@@ -258,6 +280,9 @@ void PainelInfo::atualizar()
 	mexendo_ = false;
 	aplicar_->setEnabled(carregado_ && pronto && !ocupado && !titulo_->text().trimmed().isEmpty());
 	aplicar_->setToolTip(!pronto ? T("Info.Aplicar.SemConta") : titulo_->text().trimmed().isEmpty() ? T("Info.Aplicar.SemTitulo") : QString());
+
+	if (carregado_ && !conferindo_.isActive())
+		conferindo_.start(); // uma conta pode ter sido ligada agora
 
 	// Primeira vez: comeca com o que ja esta na Twitch
 	if (carregado_ && !leuTwitch_ && contas_->twitch.estado() == Conta::Estado::Ligada) {
@@ -326,6 +351,91 @@ void PainelInfo::sugerir()
 		if (!nomes.contains(texto, Qt::CaseInsensitive))
 			sugestoes_->complete();
 	});
+}
+
+void PainelInfo::limparJogo()
+{
+	const bool vazio = categoria_->text().trimmed().isEmpty();
+	const Conta *const contas[2] = {&contas_->twitch, &contas_->kick};
+	vezJogo_++;
+	jogoConferido_.clear();
+	parecidosKick_.clear();
+	for (int i = 0; i < 2; i++) {
+		jogoAchado_[i].clear();
+		jogoEstado_[i] = vazio || contas[i]->estado() != Conta::Estado::Ligada ? Jogo::Nada : Jogo::Procurando;
+	}
+	mostrarJogo();
+}
+
+void PainelInfo::conferirJogo()
+{
+	if (!carregado_ || sugestoes_->popup()->isVisible()) // com a lista aberta a pessoa ainda esta escolhendo
+		return;
+	const QString nome = categoria_->text().simplified();
+	Conta *const contas[2] = {&contas_->twitch, &contas_->kick};
+	QString marca = nome.toLower();
+	for (const Conta *c : contas)
+		marca += c->estado() == Conta::Estado::Ligada ? "|1" : "|0";
+	if (marca == jogoConferido_)
+		return;
+	limparJogo();
+	jogoConferido_ = marca;
+	const int vez = vezJogo_;
+	for (int i = 0; i < 2; i++) {
+		if (jogoEstado_[i] != Jogo::Procurando)
+			continue;
+		conferirCategoria(*contas[i], i == 1 ? config_.naKick(nome) : nome, [this, i, vez](int codigo, const QString &achada, const QList<Categoria> &parecidas) {
+			if (vez != vezJogo_)
+				return;
+			jogoEstado_[i] = codigo != 200 ? Jogo::SemResposta : achada.isEmpty() ? Jogo::NaoAchou : Jogo::Achou;
+			jogoAchado_[i] = achada;
+			if (codigo != 200)
+				jogoConferido_.clear(); // tenta de novo na proxima mudanca
+			if (i == 1)
+				for (const Categoria &k : parecidas)
+					parecidosKick_ << k.nome;
+			mostrarJogo();
+		});
+	}
+}
+
+void PainelInfo::mostrarJogo()
+{
+	QStringList partes;
+	for (int i = 0; i < 2; i++) {
+		const Jogo e = jogoEstado_[i];
+		if (e == Jogo::Nada)
+			continue;
+		const bool escolher = i == 1 && e == Jogo::NaoAchou && !parecidosKick_.isEmpty();
+		partes << QString("%1: %2").arg(NOMES[i], e == Jogo::Achou ? jogoAchado_[i]
+							  : T(e == Jogo::Procurando ? "Info.Jogo.Procurando"
+							      : e == Jogo::SemResposta ? "Info.Jogo.SemResposta"
+							      : escolher ? "Info.Jogo.EscolhaAbaixo"
+									 : "Info.Jogo.NaoAchei"));
+	}
+	jogo_->setText(partes.join("\n"));
+	form_->setRowVisible(jogo_, !partes.isEmpty());
+
+	// So aparece quando a Kick usa outro nome para o mesmo jogo
+	const QString nome = categoria_->text().simplified();
+	const bool lembrado = jogoEstado_[1] == Jogo::Achou && config_.naKick(nome) != nome;
+	naKick_->clear();
+	naKick_->addItem(T(lembrado ? "Info.Jogo.Outro" : "Info.Jogo.Escolher"));
+	naKick_->addItems(lembrado ? QStringList{jogoAchado_[1]} : parecidosKick_);
+	naKick_->setCurrentIndex(lembrado ? 1 : 0);
+	form_->setRowVisible(naKick_, lembrado || (jogoEstado_[1] == Jogo::NaoAchou && !parecidosKick_.isEmpty()));
+}
+
+void PainelInfo::escolherNaKick(int linha)
+{
+	const QString nome = categoria_->text().simplified();
+	const bool lembrado = config_.naKick(nome) != nome;
+	if (!carregado_ || nome.isEmpty() || (linha == 0) != lembrado)
+		return; // nada mudou
+	config_.lembrarNaKick(nome, linha == 0 ? QString() : naKick_->itemText(linha));
+	guardar();
+	jogoConferido_.clear();
+	QMetaObject::invokeMethod(this, &PainelInfo::conferirJogo, Qt::QueuedConnection); // refaz a lista fora do clique nela
 }
 
 void PainelInfo::escolherCapa()

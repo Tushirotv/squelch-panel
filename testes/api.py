@@ -138,7 +138,7 @@ class H(BaseHTTPRequestHandler):
             return self.dizer(200, {'data': [{'title': E['twitch']['title'], 'game_name': 'Escape from Tarkov'}]})
         if p in ('/helix/search/categories', '/kapi/v2/categories'):
             nome = q.get('query') or q.get('name')
-            jogos = [('5', 'Escape from Tarkov: Arena'), ('491931', 'Escape from Tarkov')] + ([('9', 'Squad')] if 'helix' in p else [])
+            jogos = [('5', 'Escape from Tarkov: Arena'), ('491931', 'Escape from Tarkov')] + ([('9', 'Squad'), ('7', 'Counter-Strike')] if 'helix' in p else [('21', 'Squad: Kick'), ('22', 'Counter Strike')])
             return self.dizer(200, {'data': [{'id': i if 'helix' in p else int(i), 'name': n} for i, n in jogos if nome.lower() in n.lower()]})
         if p == '/kapi/v1/channels':
             if m == 'PATCH':

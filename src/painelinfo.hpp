@@ -8,6 +8,8 @@
 class QAction;
 class QComboBox;
 class QCompleter;
+class QFormLayout;
+class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
@@ -36,6 +38,10 @@ private:
 	void atualizar();
 	void aplicar();
 	void sugerir();
+	void limparJogo();
+	void conferirJogo(); // o jogo escrito existe na Twitch e na Kick?
+	void mostrarJogo();
+	void escolherNaKick(int linha);
 	void escolherCapa();
 	void mostrarCapa();
 	void abrirContas();
@@ -49,7 +55,15 @@ private:
 	QTreeWidget *lista_;
 	QCompleter *sugestoes_;
 	QAction *ajustar_ = nullptr;
-	QTimer digitando_, salvando_;
+	QFormLayout *form_;
+	QLabel *jogo_;
+	QComboBox *naKick_;
+	QTimer digitando_, salvando_, conferindo_;
+	enum class Jogo { Nada, Procurando, Achou, NaoAchou, SemResposta };
+	Jogo jogoEstado_[2] = {Jogo::Nada, Jogo::Nada}; // Twitch e Kick
+	QString jogoAchado_[2], jogoConferido_;
+	QStringList parecidosKick_;
+	int vezJogo_ = 0;
 	ConfigInfo config_;
 	QString resultado_[3], dica_[3]; // texto do ultimo envio
 	bool enviando_[3] = {}, falhou_[3] = {};

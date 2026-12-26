@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 static QJsonObject objeto(const QByteArray &corpo)
 {
@@ -49,6 +50,36 @@ void procurarCategorias(Conta &c, const QString &texto, std::function<void(int, 
 	});
 }
 
+static const Categoria *exata(const QList<Categoria> &lista, const QString &nome)
+{
+	for (const Categoria &k : lista)
+		if (k.nome.simplified().compare(nome.simplified(), Qt::CaseInsensitive) == 0)
+			return &k;
+	return nullptr;
+}
+
+void conferirCategoria(Conta &c, const QString &nome, std::function<void(int, const QString &, const QList<Categoria> &)> fim)
+{
+	Conta *conta = &c;
+	procurarCategorias(c, nome, [conta, nome, fim](int codigo, const QList<Categoria> &lista) {
+		if (const Categoria *k = codigo == 200 ? exata(lista, nome) : nullptr) {
+			fim(codigo, k->nome, {});
+			return;
+		}
+		// Nada parecido com o nome inteiro: tenta so a maior palavra dele
+		static const QRegularExpression separa("\\W+", QRegularExpression::UseUnicodePropertiesOption);
+		QString maior;
+		for (const QString &p : nome.split(separa, Qt::SkipEmptyParts))
+			if (p.size() > maior.size())
+				maior = p;
+		if (codigo != 200 || !lista.isEmpty() || maior.size() < 3 || maior == nome) {
+			fim(codigo, QString(), lista);
+			return;
+		}
+		procurarCategorias(*conta, maior, [fim](int outro, const QList<Categoria> &parecidas) { fim(outro, QString(), parecidas); });
+	});
+}
+
 void lerTwitch(Conta &c, std::function<void(const QString &, const QString &)> fim)
 {
 	c.chamar("GET", enderecos().twitchApi + "/channels?" + formulario({{"broadcaster_id", c.config().id}}), [fim](int codigo, const QByteArray &corpo) {
@@ -70,12 +101,10 @@ static void comCategoria(Conta &c, const QString &nome, std::function<void(const
 			f(QString(), explicar(codigo, QByteArray()));
 			return;
 		}
-		for (const Categoria &k : lista)
-			if (k.nome.simplified().compare(nome.simplified(), Qt::CaseInsensitive) == 0) {
-				f(k.id, {true, QString(), QString()});
-				return;
-			}
-		f(QString(), {false, "Info.SemCategoria", nome});
+		if (const Categoria *k = exata(lista, nome))
+			f(k->id, {true, QString(), QString()});
+		else
+			f(QString(), {false, "Info.SemCategoria", nome});
 	});
 }
 
@@ -109,7 +138,9 @@ void aplicarTwitch(Conta &c, const ConfigInfo &i, Fim fim)
 
 void aplicarKick(Conta &c, const ConfigInfo &i, Fim fim)
 {
-	aplicarSimples(c, i, std::move(fim));
+	ConfigInfo la = i;
+	la.categoria = i.naKick(i.categoria);
+	aplicarSimples(c, la, std::move(fim));
 }
 
 // YouTube: mexe na live que esta no ar ou, se nao houver, na que esta chave vai por no ar; se nenhuma existir, cria.
