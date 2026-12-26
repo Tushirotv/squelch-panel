@@ -1,11 +1,14 @@
 #include "infolive.hpp"
 #include <QDateTime>
+#include <QBuffer>
 #include <QFile>
 #include <QFileInfo>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include "conexao.hpp"
 
 static QJsonObject objeto(const QByteArray &corpo)
 {
@@ -43,8 +46,11 @@ void procurarCategorias(Conta &c, const QString &texto, std::function<void(int, 
 	c.chamar("GET", url, [fim](int codigo, const QByteArray &corpo) {
 		QList<Categoria> lista;
 		for (const QJsonValue &v : objeto(corpo).value("data").toArray()) {
-			const QJsonValue id = v.toObject().value("id");
-			lista.append({id.isString() ? id.toString() : QString::number(id.toInteger()), v.toObject().value("name").toString()});
+			const QJsonObject o = v.toObject();
+			const QJsonValue id = o.value("id");
+			QString capa = o.value(o.contains("box_art_url") ? "box_art_url" : "thumbnail").toString();
+			capa.replace("-52x72.", "-104x144."); // a Twitch faz a imagem no tamanho pedido no endereco
+			lista.append({id.isString() ? id.toString() : QString::number(id.toInteger()), o.value("name").toString(), QUrl(capa)});
 		}
 		fim(codigo, lista);
 	});
@@ -58,12 +64,12 @@ static const Categoria *exata(const QList<Categoria> &lista, const QString &nome
 	return nullptr;
 }
 
-void conferirCategoria(Conta &c, const QString &nome, std::function<void(int, const QString &, const QList<Categoria> &)> fim)
+void conferirCategoria(Conta &c, const QString &nome, std::function<void(int, const Categoria &, const QList<Categoria> &)> fim)
 {
 	Conta *conta = &c;
 	procurarCategorias(c, nome, [conta, nome, fim](int codigo, const QList<Categoria> &lista) {
 		if (const Categoria *k = codigo == 200 ? exata(lista, nome) : nullptr) {
-			fim(codigo, k->nome, {});
+			fim(codigo, *k, {});
 			return;
 		}
 		// Nada parecido com o nome inteiro: tenta so a maior palavra dele
@@ -73,11 +79,61 @@ void conferirCategoria(Conta &c, const QString &nome, std::function<void(int, co
 			if (p.size() > maior.size())
 				maior = p;
 		if (codigo != 200 || !lista.isEmpty() || maior.size() < 3 || maior == nome) {
-			fim(codigo, QString(), lista);
+			fim(codigo, Categoria(), lista);
 			return;
 		}
-		procurarCategorias(*conta, maior, [fim](int outro, const QList<Categoria> &parecidas) { fim(outro, QString(), parecidas); });
+		procurarCategorias(*conta, maior, [fim](int outro, const QList<Categoria> &parecidas) { fim(outro, Categoria(), parecidas); });
 	});
+}
+
+void contarPublico(Conta &c, const QString &id, std::function<void(qint64, bool)> fim)
+{
+	const bool twitch = c.plataforma == Plataforma::Twitch;
+	const int limite = twitch ? 100 : 1000; // o maximo de cada uma; a Twitch manda as maiores primeiro
+	const QString url = twitch ? enderecos().twitchApi + "/streams?" + formulario({{"game_id", id}, {"first", QString::number(limite)}})
+				   : enderecos().kickApi + "/v2/livestreams?" + formulario({{"category_id", id}, {"limit", QString::number(limite)}});
+	c.chamar("GET", url, [fim, limite](int codigo, const QByteArray &corpo) {
+		if (codigo != 200) {
+			fim(-1, false);
+			return;
+		}
+		const QJsonArray lives = objeto(corpo).value("data").toArray();
+		qint64 total = 0;
+		for (const QJsonValue &v : lives)
+			total += qMax<qint64>(0, v.toObject().value("viewer_count").toInteger());
+		fim(total, lives.size() >= limite);
+	});
+}
+
+void baixarCapa(QObject *dono, const QUrl &url, std::function<void(const QImage &)> fim)
+{
+	if (url.scheme() != QUrl(enderecos().twitchApi).scheme()) { // so conexao segura; nos testes, a do servidor local
+		fim(QImage());
+		return;
+	}
+	auto *c = new Conexao(dono);
+	QObject::connect(c, &Conexao::respondeu, dono, [c, fim](int codigo, QByteArray d) {
+		c->deleteLater();
+		QBuffer memoria(&d);
+		QImageReader leitor(&memoria);
+		leitor.setDecideFormatFromContent(true);
+		const QSize t = leitor.size();
+		const QByteArray formato = leitor.format();
+		const bool boa = codigo == 200 && (formato == "png" || formato == "jpeg" || formato == "webp") && t.isValid() && t.width() <= 4000 && t.height() <= 4000;
+		fim(boa ? leitor.read() : QImage());
+	});
+	QObject::connect(c, &Conexao::caiu, dono, [c, fim](const QString &) {
+		c->deleteLater();
+		fim(QImage());
+	});
+	c->pedir(url);
+}
+
+QString categoriaYouTube(const ConfigInfo &i)
+{
+	if (!i.categoriaYouTube.isEmpty())
+		return i.categoriaYouTube;
+	return i.categoria.compare("Just Chatting", Qt::CaseInsensitive) == 0 ? "22" : "20"; // pessoas e blogs; jogos
 }
 
 void lerTwitch(Conta &c, std::function<void(const QString &, const QString &)> fim)
@@ -168,7 +224,7 @@ struct Trabalho : std::enable_shared_from_this<Trabalho> {
 
 	QString titulo() const { return QString(info.titulo).remove('<').remove('>').left(100); }
 	QString descricao() const { return QString(info.descricao).remove('<').remove('>'); }
-	QString categoria() const { return info.categoria.compare("Just Chatting", Qt::CaseInsensitive) == 0 ? "22" : "20"; } // pessoas e blogs; jogos
+	QString categoria() const { return categoriaYouTube(info); }
 
 	void comecar()
 	{
@@ -258,7 +314,7 @@ struct Trabalho : std::enable_shared_from_this<Trabalho> {
 			s.insert("title", t.titulo());
 			if (!t.info.descricao.trimmed().isEmpty())
 				s.insert("description", t.descricao());
-			if (!t.info.categoria.trimmed().isEmpty())
+			if (!t.info.categoria.trimmed().isEmpty() || !t.info.categoriaYouTube.isEmpty())
 				s.insert("categoryId", t.categoria());
 			QJsonObject corpo{{"id", t.live}, {"snippet", s}};
 			QString partes = "snippet";

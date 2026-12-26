@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(squelch-panel VERSION 0.5.2 LANGUAGES CXX)
+project(squelch-panel VERSION 0.6.0 LANGUAGES CXX)
 
 # Cabecalhos do OBS 33.0.3 e Qt em dependencias/; obs.lib e obs-frontend-api.lib saem do OBS instalado (compilar.ps1)
 set(DEPS "${CMAKE_CURRENT_SOURCE_DIR}/dependencias")

@@ -16,6 +16,10 @@
 #include <QHeaderView>
 #include <QImageReader>
 #include <QLabel>
+#include <QListView>
+#include <QLocale>
+#include <QPainter>
+#include <QStyledItemDelegate>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -27,6 +31,7 @@
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <cmath>
 
 static QString T(const QString &chave)
 {
@@ -43,6 +48,70 @@ static QLabel *negrito(const char *chave, QWidget *pai)
 	r->setFont(f);
 	return r;
 }
+
+// Categorias de video do YouTube, pelo numero de la
+static const char *const CATEGORIAS_YOUTUBE[] = {"20", "22", "24", "28", "27", "26", "10", "23", "17", "1", "25"};
+
+static QString chaveJogo(const QString &nome)
+{
+	return nome.simplified().toLower();
+}
+
+// 940, 1,2 mil, 38 mil, 1,1 mi
+static QString textoPublico(const Ficha *f)
+{
+	if (!f || f->publico < 0)
+		return QString();
+	const QLocale lingua(QString::fromUtf8(obs_initialized() ? obs_get_locale() : "pt-BR").replace('-', '_'));
+	QString n = lingua.toString(f->publico);
+	if (f->publico >= 1000) {
+		const bool milhao = f->publico >= 1000000;
+		const double v = double(f->publico) / (milhao ? 1000000 : 1000);
+		const double curto = v < 10 ? std::floor(v * 10) / 10 : std::floor(v);
+		n = T(milhao ? "Info.Publico.Milhao" : "Info.Publico.Mil").arg(lingua.toString(curto, 'f', v < 10 && curto != std::floor(curto) ? 1 : 0));
+	}
+	return T(f->parcial ? "Info.Publico.Parcial" : "Info.Publico").arg(n);
+}
+
+// Linha da lista de jogos: capa, nome e quem assiste agora
+class LinhaJogo : public QStyledItemDelegate {
+public:
+	LinhaJogo(std::function<const Ficha *(const QString &)> ficha, QObject *pai) : QStyledItemDelegate(pai), ficha_(std::move(ficha)) {}
+
+	QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override { return QSize(180, 46); }
+
+	void paint(QPainter *p, const QStyleOptionViewItem &opcao, const QModelIndex &indice) const override
+	{
+		QStyleOptionViewItem o = opcao;
+		initStyleOption(&o, indice);
+		const QString nome = o.text;
+		o.text.clear();
+		(o.widget ? o.widget->style() : QApplication::style())->drawControl(QStyle::CE_ItemViewItem, &o, p, o.widget);
+		const Ficha *f = ficha_(nome);
+		QColor cor = o.palette.color(o.state & QStyle::State_Selected ? QPalette::HighlightedText : QPalette::Text);
+		p->save();
+		p->setRenderHint(QPainter::SmoothPixmapTransform);
+		const QRect capa(o.rect.left() + 6, o.rect.top() + 4, 27, 38);
+		QColor fraca = cor;
+		fraca.setAlpha(30);
+		if (f && !f->capa.isNull())
+			p->drawPixmap(capa, f->capa);
+		else
+			p->fillRect(capa, fraca);
+		const QRect texto = o.rect.adjusted(42, 5, -6, -5);
+		const QString publico = textoPublico(f);
+		p->setPen(cor);
+		p->setFont(o.font);
+		p->drawText(texto, Qt::AlignLeft | (publico.isEmpty() ? Qt::AlignVCenter : Qt::AlignTop), o.fontMetrics.elidedText(nome, Qt::ElideRight, texto.width()));
+		cor.setAlpha(165);
+		p->setPen(cor);
+		p->drawText(texto, Qt::AlignLeft | Qt::AlignBottom, o.fontMetrics.elidedText(publico, Qt::ElideRight, texto.width()));
+		p->restore();
+	}
+
+private:
+	std::function<const Ficha *(const QString &)> ficha_;
+};
 
 PainelInfo::PainelInfo(Contas *contas, QWidget *pai) : QWidget(pai), contas_(contas)
 {
@@ -65,12 +134,25 @@ PainelInfo::PainelInfo(Contas *contas, QWidget *pai) : QWidget(pai), contas_(con
 	sugestoes_ = new QCompleter(new QStringListModel(this), this);
 	sugestoes_->setCaseSensitivity(Qt::CaseInsensitive);
 	sugestoes_->setFilterMode(Qt::MatchContains);
+	sugestoes_->setMaxVisibleItems(6);
+	sugestoes_->popup()->setMinimumWidth(280); // o painel costuma ser estreito para o nome inteiro
 	categoria_->setCompleter(sugestoes_);
+	sugestoes_->popup()->setItemDelegate(new LinhaJogo([this](const QString &nome) {
+		return ficha(contas_->twitch.estado() == Conta::Estado::Ligada ? 0 : 1, nome); // de onde vem a lista
+	}, sugestoes_->popup()));
 	form->addRow(T("Info.TituloLive"), titulo_);
 	form->addRow(T("Info.Categoria"), categoria_);
-	jogo_ = new QLabel(folha);
+	quadroJogo_ = new QWidget(folha);
+	auto *ladoALado = new QHBoxLayout(quadroJogo_);
+	ladoALado->setContentsMargins(0, 0, 0, 0);
+	capaJogo_ = new QLabel(quadroJogo_);
+	capaJogo_->setFixedSize(39, 54);
+	capaJogo_->setScaledContents(true);
+	jogo_ = new QLabel(quadroJogo_);
 	jogo_->setWordWrap(true);
-	form->addRow(QString(), jogo_);
+	ladoALado->addWidget(capaJogo_, 0, Qt::AlignTop);
+	ladoALado->addWidget(jogo_, 1);
+	form->addRow(QString(), quadroJogo_);
 	naKick_ = new QComboBox(folha);
 	naKick_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 	naKick_->setMinimumContentsLength(12);
@@ -78,6 +160,14 @@ PainelInfo::PainelInfo(Contas *contas, QWidget *pai) : QWidget(pai), contas_(con
 	form->addRow(T("Info.Jogo.NaKick"), naKick_);
 	form_ = form;
 	form->addRow(negrito("Info.SoYouTube", folha));
+	categoriaYouTube_ = new QComboBox(folha);
+	categoriaYouTube_->addItem(T("Info.CatYouTube.Auto"), QString());
+	for (const char *n : CATEGORIAS_YOUTUBE)
+		categoriaYouTube_->addItem(T(QString("Info.CatYouTube.") + n), QString(n));
+	categoriaYouTube_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	categoriaYouTube_->setMinimumContentsLength(12);
+	categoriaYouTube_->setToolTip(T("Info.CatYouTube.Dica"));
+	form->addRow(T("Info.Categoria"), categoriaYouTube_);
 	descricao_ = new QPlainTextEdit(folha);
 	descricao_->setPlaceholderText(T("Info.Descricao.Dica"));
 	descricao_->setTabChangesFocus(true);
@@ -157,6 +247,15 @@ PainelInfo::PainelInfo(Contas *contas, QWidget *pai) : QWidget(pai), contas_(con
 	});
 	connect(categoria_, &QLineEdit::editingFinished, this, [this] { conferindo_.start(); });
 	connect(naKick_, &QComboBox::activated, this, &PainelInfo::escolherNaKick);
+	connect(categoriaYouTube_, &QComboBox::currentIndexChanged, this, mexeu);
+	connect(categoriaYouTube_, &QComboBox::currentIndexChanged, this, &PainelInfo::mostrarFicha);
+	publico_.setInterval(120000);
+	connect(&publico_, &QTimer::timeout, this, [this] {
+		for (int i = 0; i < 2; i++)
+			if (isVisible() && jogoEstado_[i] == Jogo::Achou)
+				buscarFicha(i, jogoCategoria_[i]);
+	});
+	publico_.start();
 	connect(descricao_, &QPlainTextEdit::textChanged, this, mexeu);
 	connect(privacidade_, &QComboBox::currentIndexChanged, this, mexeu);
 	connect(capa_, &QPushButton::clicked, this, &PainelInfo::escolherCapa);
@@ -194,7 +293,9 @@ void PainelInfo::encerrar()
 	salvando_.stop();
 	digitando_.stop();
 	conferindo_.stop();
+	publico_.stop();
 	vezJogo_++;
+	qDeleteAll(findChildren<Conexao *>()); // capas ainda chegando
 	carregado_ = false;
 	obs_frontend_remove_event_callback(aoEvento, this);
 }
@@ -221,6 +322,7 @@ void PainelInfo::carregar()
 	titulo_->setText(config_.titulo);
 	categoria_->setText(config_.categoria);
 	descricao_->setPlainText(config_.descricao);
+	categoriaYouTube_->setCurrentIndex(qMax(0, categoriaYouTube_->findData(config_.categoriaYouTube)));
 	privacidade_->setCurrentIndex(qMax(0, privacidade_->findData(config_.privacidade)));
 	mexendo_ = false;
 	for (int i = 0; i < 3; i++) {
@@ -243,6 +345,7 @@ void PainelInfo::guardar()
 	config_.titulo = titulo_->text().simplified();
 	config_.categoria = categoria_->text().simplified();
 	config_.descricao = descricao_->toPlainText();
+	config_.categoriaYouTube = categoriaYouTube_->currentData().toString();
 	config_.privacidade = privacidade_->currentData().toString();
 	salvarInfo(config_);
 }
@@ -340,12 +443,17 @@ void PainelInfo::sugerir()
 	Conta *c = contas_->twitch.estado() == Conta::Estado::Ligada ? &contas_->twitch : contas_->kick.estado() == Conta::Estado::Ligada ? &contas_->kick : nullptr;
 	if (!c || texto.size() < 3)
 		return;
-	procurarCategorias(*c, texto, [this, texto](int codigo, const QList<Categoria> &lista) {
+	procurarCategorias(*c, texto, [this, c, texto](int codigo, const QList<Categoria> &lista) {
 		if (codigo != 200 || categoria_->text().simplified() != texto || !categoria_->hasFocus())
 			return;
 		QStringList nomes;
-		for (const Categoria &k : lista)
+		const int de = c->plataforma == Plataforma::Twitch ? 0 : 1;
+		int fichas = 0;
+		for (const Categoria &k : lista) {
 			nomes << k.nome;
+			if (k.nome.contains(texto, Qt::CaseInsensitive) && fichas++ < 10) // so as que a lista mostra
+				buscarFicha(de, k);
+		}
 		static_cast<QStringListModel *>(sugestoes_->model())->setStringList(nomes);
 		sugestoes_->setCompletionPrefix(categoria_->text());
 		if (!nomes.contains(texto, Qt::CaseInsensitive))
@@ -384,11 +492,14 @@ void PainelInfo::conferirJogo()
 	for (int i = 0; i < 2; i++) {
 		if (jogoEstado_[i] != Jogo::Procurando)
 			continue;
-		conferirCategoria(*contas[i], i == 1 ? config_.naKick(nome) : nome, [this, i, vez](int codigo, const QString &achada, const QList<Categoria> &parecidas) {
+		conferirCategoria(*contas[i], i == 1 ? config_.naKick(nome) : nome, [this, i, vez](int codigo, const Categoria &achada, const QList<Categoria> &parecidas) {
 			if (vez != vezJogo_)
 				return;
-			jogoEstado_[i] = codigo != 200 ? Jogo::SemResposta : achada.isEmpty() ? Jogo::NaoAchou : Jogo::Achou;
-			jogoAchado_[i] = achada;
+			jogoEstado_[i] = codigo != 200 ? Jogo::SemResposta : achada.nome.isEmpty() ? Jogo::NaoAchou : Jogo::Achou;
+			jogoAchado_[i] = achada.nome;
+			jogoCategoria_[i] = achada;
+			if (jogoEstado_[i] == Jogo::Achou)
+				buscarFicha(i, achada);
 			if (codigo != 200)
 				jogoConferido_.clear(); // tenta de novo na proxima mudanca
 			if (i == 1)
@@ -399,22 +510,84 @@ void PainelInfo::conferirJogo()
 	}
 }
 
-void PainelInfo::mostrarJogo()
+const Ficha *PainelInfo::ficha(int plataforma, const QString &nome) const
+{
+	const auto f = fichas_[plataforma].constFind(chaveJogo(nome));
+	return f == fichas_[plataforma].constEnd() ? nullptr : &f.value();
+}
+
+void PainelInfo::buscarFicha(int plataforma, const Categoria &k)
+{
+	auto &fichas = fichas_[plataforma];
+	const QString chave = chaveJogo(k.nome);
+	if (fichas.size() > 300 && !fichas.contains(chave))
+		fichas.clear();
+	Ficha &f = fichas[chave];
+	const bool pedirCapa = !f.capaPedida && !k.capa.isEmpty();
+	const bool pedirPublico = !f.publicoPedido && (!f.idade.isValid() || f.idade.elapsed() > 110000);
+	f.capaPedida |= pedirCapa;
+	f.publicoPedido |= pedirPublico;
+	if (pedirCapa)
+		baixarCapa(this, k.capa, [this, plataforma, chave](const QImage &imagem) {
+			const auto a = fichas_[plataforma].find(chave);
+			if (a == fichas_[plataforma].end() || imagem.isNull())
+				return;
+			a->capa = QPixmap::fromImage(imagem.scaledToHeight(144, Qt::SmoothTransformation));
+			fichaMudou();
+		});
+	if (pedirPublico)
+		contarPublico(plataforma == 0 ? contas_->twitch : contas_->kick, k.id, [this, plataforma, chave](qint64 total, bool parcial) {
+			const auto a = fichas_[plataforma].find(chave);
+			if (a == fichas_[plataforma].end())
+				return;
+			a->publicoPedido = false;
+			a->idade.start();
+			a->publico = total;
+			a->parcial = parcial;
+			fichaMudou();
+		});
+}
+
+void PainelInfo::fichaMudou()
+{
+	if (sugestoes_->popup()->isVisible())
+		static_cast<QAbstractItemView *>(sugestoes_->popup())->viewport()->update();
+	mostrarFicha();
+}
+
+void PainelInfo::mostrarFicha()
 {
 	QStringList partes;
+	QPixmap capa;
 	for (int i = 0; i < 2; i++) {
 		const Jogo e = jogoEstado_[i];
 		if (e == Jogo::Nada)
 			continue;
 		const bool escolher = i == 1 && e == Jogo::NaoAchou && !parecidosKick_.isEmpty();
-		partes << QString("%1: %2").arg(NOMES[i], e == Jogo::Achou ? jogoAchado_[i]
+		const Ficha *f = e == Jogo::Achou ? ficha(i, jogoAchado_[i]) : nullptr;
+		const QString publico = textoPublico(f);
+		if (f && capa.isNull())
+			capa = f->capa;
+		partes << QString("%1: %2").arg(NOMES[i], e == Jogo::Achou ? jogoAchado_[i] + (publico.isEmpty() ? QString() : ", " + publico)
 							  : T(e == Jogo::Procurando ? "Info.Jogo.Procurando"
 							      : e == Jogo::SemResposta ? "Info.Jogo.SemResposta"
 							      : escolher ? "Info.Jogo.EscolhaAbaixo"
 									 : "Info.Jogo.NaoAchei"));
 	}
+	ConfigInfo agora;
+	agora.categoria = categoria_->text().simplified();
+	agora.categoriaYouTube = categoriaYouTube_->currentData().toString();
+	if (!agora.categoria.isEmpty() && contas_->youtube.estado() == Conta::Estado::Ligada)
+		partes << QString("%1: %2").arg(NOMES[2], T("Info.CatYouTube." + categoriaYouTube(agora)));
 	jogo_->setText(partes.join("\n"));
-	form_->setRowVisible(jogo_, !partes.isEmpty());
+	capaJogo_->setPixmap(capa);
+	capaJogo_->setVisible(!capa.isNull());
+	form_->setRowVisible(quadroJogo_, !partes.isEmpty());
+}
+
+void PainelInfo::mostrarJogo()
+{
+	mostrarFicha();
 
 	// So aparece quando a Kick usa outro nome para o mesmo jogo
 	const QString nome = categoria_->text().simplified();

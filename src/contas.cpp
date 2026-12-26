@@ -313,10 +313,11 @@ void Conta::renovar()
 			soltarFila(acesso_);
 			return;
 		}
-		blog(LOG_INFO, "[squelch-panel] conta %d: renovacao respondeu %d", int(plataforma), codigo);
+		const bool semSegredo = plataforma == Plataforma::Twitch && corpo.contains("missing client secret"); // app cadastrado como Confidencial
+		blog(LOG_INFO, "[squelch-panel] conta %d: renovacao respondeu %d%s", int(plataforma), codigo, semSegredo ? ", o app exige segredo" : "");
 		acesso_.clear();
 		if (codigo == 400 || codigo == 401)
-			mudar(Estado::Vencida);
+			mudar(Estado::Vencida, semSegredo ? "Conta.Confidencial" : QString());
 		soltarFila(QByteArray());
 	});
 }

@@ -236,6 +236,7 @@ ConfigInfo lerInfo()
 	c.descricao = texto("descricao");
 	c.privacidade = texto("privacidade");
 	c.capa = texto("capa");
+	c.categoriaYouTube = texto("categoria_youtube");
 	for (int i = 0; i < 3; i++) {
 		obs_data_set_default_bool(d, PLATAFORMAS[i], true);
 		c.marcadas[i] = obs_data_get_bool(d, PLATAFORMAS[i]);
@@ -262,6 +263,7 @@ bool salvarInfo(const ConfigInfo &c)
 	obs_data_set_string(d, "descricao", c.descricao.toUtf8().constData());
 	obs_data_set_string(d, "privacidade", c.privacidade.toUtf8().constData());
 	obs_data_set_string(d, "capa", c.capa.toUtf8().constData());
+	obs_data_set_string(d, "categoria_youtube", c.categoriaYouTube.toUtf8().constData());
 	for (int i = 0; i < 3; i++)
 		obs_data_set_bool(d, PLATAFORMAS[i], c.marcadas[i]);
 	obs_data_array_t *jogos = obs_data_array_create();

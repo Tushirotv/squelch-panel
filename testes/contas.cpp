@@ -1,6 +1,8 @@
 // Contas, informacoes da live e chat do YouTube, contra testes/api.py
 // Uso: teste.exe contas <porta do api.py> <pasta vazia para o perfil e as imagens>
+#include <QAbstractItemView>
 #include <QComboBox>
+#include <QCompleter>
 #include <QCoreApplication>
 #include <QDir>
 #include <QEventLoop>
@@ -184,7 +186,11 @@ int testarContas(const QString &porta, const QString &pasta)
 
 	painel->titulo_->setText("Outro titulo");
 	painel->privacidade_->setCurrentIndex(1);
+	conferir(v.value("snippet").toObject().value("categoryId") == "20", "youtube: categoria automatica e jogos");
+	painel->categoriaYouTube_->setCurrentIndex(3);
 	aplicar();
+	conferir(controle("{}").value("videos").toObject().value("nova0").toObject().value("snippet").toObject().value("categoryId") == "24" && lerInfo().categoriaYouTube == "24", "youtube: categoria escolhida vai e fica guardada");
+	painel->categoriaYouTube_->setCurrentIndex(0);
 	e = controle("{}");
 	v = e.value("videos").toObject().value("nova0").toObject();
 	conferir(e.value("lives").toObject().size() == 1 && v.value("snippet").toObject().value("title") == "Outro titulo" && v.value("snippet").toObject().value("tags").toArray().size() == 1, "youtube: usa a live preparada e mantem as etiquetas");
@@ -215,8 +221,28 @@ int testarContas(const QString &porta, const QString &pasta)
 	painel->categoria_->setText("Squad");
 	conferir(conferiu(Jogo::Achou, Jogo::SemResposta), "jogo: plataforma sem resposta avisada");
 	controle(R"({"erro":{}})");
+	painel->categoria_->setText("Escape from Tarkov");
+	conferir(ate([&] { const Ficha *a = painel->ficha(0, "Escape from Tarkov"), *b = painel->ficha(1, "escape from tarkov"); return a && b && !a->capa.isNull() && !b->capa.isNull() && a->publico == 38400 && a->parcial && b->publico == 1240 && !b->parcial; }), "ficha: capa e publico das duas plataformas");
+	conferir(conferiu(Jogo::Achou, Jogo::Achou) && painel->capaJogo_->isVisibleTo(painel) && painel->jogo_->text().contains("YouTube: Info.CatYouTube.20"), "ficha: capa no painel e categoria do YouTube junto");
+	const int antesFicha = controle("{}").value("pedidos").toArray().size();
+	painel->categoria_->setText("Squad");
+	conferir(ate([&] { const Ficha *a = painel->ficha(0, "Squad"); return a && a->publico == 15 && a->capaPedida; }) && conferiu(Jogo::Achou, Jogo::NaoAchou), "ficha: publico pequeno");
+	esperar(200);
+	conferir(painel->ficha(0, "Squad")->capa.isNull() && !painel->capaJogo_->isVisibleTo(painel), "ficha: capa estragada e ignorada");
+	painel->categoria_->setText("Escape from Tarkov");
+	conferir(conferiu(Jogo::Achou, Jogo::Achou) && controle("{}").value("pedidos").toArray().size() - antesFicha < 16, "ficha: jogo repetido nao baixa tudo de novo");
+	painel->show();
+	painel->categoria_->setFocus();
+	painel->activateWindow();
+	painel->categoria_->setText("escape");
+	painel->sugerir();
+	ate([&] { return painel->sugestoes_->popup()->isVisible(); }, 2500);
+	esperar(300);
+	painel->sugestoes_->popup()->grab().save(QDir(pasta).filePath("lista-jogos.png"));
+	conferir(!painel->sugestoes_->popup()->isVisible() || painel->ficha(0, "Escape from Tarkov: Arena"), "ficha: a lista busca os dados de cada jogo");
+	painel->sugestoes_->popup()->hide();
 	painel->categoria_->clear();
-	conferir(conferiu(Jogo::Nada, Jogo::Nada) && !painel->form_->isRowVisible(painel->jogo_), "jogo: sem categoria, nada aparece");
+	conferir(conferiu(Jogo::Nada, Jogo::Nada) && !painel->form_->isRowVisible(painel->quadroJogo_), "jogo: sem categoria, nada aparece");
 	painel->categoria_->setText("Squad");
 	controle(R"({"erro":{"/yt/videos":[403,"quotaExceeded"]}})");
 	aplicar();
@@ -267,6 +293,15 @@ int testarContas(const QString &porta, const QString &pasta)
 		}
 		conferir(true, "chat youtube: 60 ligadas e desligadas sem travar");
 	}
+
+	// App cadastrado como Confidencial
+	controle(R"({"confidencial":true,"vencer":true})");
+	int resposta = -1;
+	t.chamar("GET", enderecos().twitchApi + "/users", [&](int c, const QByteArray &) { resposta = c; });
+	conferir(ate([&] { return resposta == 401; }) && t.erro() == "Conta.Confidencial", "twitch: app Confidencial e explicado");
+	controle(R"({"confidencial":false,"pendente":0})");
+	t.autorizar();
+	conferir(ate([&] { return t.estado() == Conta::Estado::Ligada; }), "twitch: autoriza de novo depois disso");
 
 	// Autorizacao retirada pela pessoa no site
 	controle(R"({"revogar":true})");

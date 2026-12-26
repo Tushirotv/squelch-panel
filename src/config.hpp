@@ -40,6 +40,7 @@ bool salvarContas(const QList<ConfigConta> &lista);
 // Painel de informacoes da live
 struct ConfigInfo {
 	QString titulo, categoria, descricao, privacidade, capa; // privacidade vazia = nao mudar
+	QString categoriaYouTube;                                // numero da categoria de la; vazia = pelo jogo
 	bool marcadas[3] = {true, true, true};
 	QList<QPair<QString, QString>> jogosKick; // jogo na Twitch, nome dele na Kick: so os que tem nome diferente
 

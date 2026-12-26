@@ -11,7 +11,7 @@ E = {}
 
 def zerar():
     E.clear()
-    E.update(acesso={}, renovar={}, n=0, renovacoes=0, pendente=2, desafio='', twitch={'title': 'antigo', 'game_id': '1'}, kick={},
+    E.update(confidencial=False, acesso={}, renovar={}, n=0, renovacoes=0, pendente=2, desafio='', twitch={'title': 'antigo', 'game_id': '1'}, kick={},
              lives={}, videos={}, capas=[], pedidos=[], erro={}, leituras=0, cota=False, offline=False, revogados=0)
 
 
@@ -83,6 +83,13 @@ class H(BaseHTTPRequestHandler):
             if p in E['erro']:
                 codigo, motivo = E['erro'][p]
                 return self.google(codigo, motivo)
+            if p.startswith('/img/'):
+                d = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==') if 'ruim' not in p else b'<html>'
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(d)))
+                self.end_headers()
+                self.wfile.write(d)
+                return
             if p.endswith('/revoke'):
                 E['revogados'] += 1
                 return self.dizer(200)
@@ -108,6 +115,8 @@ class H(BaseHTTPRequestHandler):
         if c.get('grant_type') == 'refresh_token':
             E['renovacoes'] += 1
             time.sleep(0.1)
+            if dono == 'twitch' and E['confidencial']:
+                return self.dizer(400, {'status': 400, 'message': 'missing client secret'})
             if E['renovar'].get(c.get('refresh_token')) != dono:
                 return self.dizer(400, {'error': 'invalid_grant'})
             if dono == 'google':  # o Google nao manda outro
@@ -139,7 +148,14 @@ class H(BaseHTTPRequestHandler):
         if p in ('/helix/search/categories', '/kapi/v2/categories'):
             nome = q.get('query') or q.get('name')
             jogos = [('5', 'Escape from Tarkov: Arena'), ('491931', 'Escape from Tarkov')] + ([('9', 'Squad'), ('7', 'Counter-Strike')] if 'helix' in p else [('21', 'Squad: Kick'), ('22', 'Counter Strike')])
-            return self.dizer(200, {'data': [{'id': i if 'helix' in p else int(i), 'name': n} for i, n in jogos if nome.lower() in n.lower()]})
+            return self.dizer(200, {'data': [{'id': i if 'helix' in p else int(i), 'name': n,
+                                             'box_art_url' if 'helix' in p else 'thumbnail': 'http://' + self.headers['Host'] + '/img/' + ('ruim' if i == '9' else i) + '-52x72.jpg'}
+                                            for i, n in jogos if nome.lower() in n.lower()]})
+        if p == '/helix/streams':
+            n = {'491931': 100, '9': 3}.get(q.get('game_id'), 0)
+            return self.dizer(200, {'data': [{'viewer_count': 384 if n == 100 else 5}] * n})
+        if p == '/kapi/v2/livestreams':
+            return self.dizer(200, {'data': [{'viewer_count': 620}, {'viewer_count': 620}] if q.get('category_id') == '491931' else []})
         if p == '/kapi/v1/channels':
             if m == 'PATCH':
                 E['kick'].update(c)
