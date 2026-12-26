@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generator: Adobe Illustrator 30.6.0, SVG Export Plug-In . SVG Version: 9.03 Build 0)  -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
+	 viewBox="0 0 512 512" style="enable-background:new 0 0 512 512;" xml:space="preserve">
+<g id="fundo" style="display:none;">
+</g>
+<g id="marca">
+	<g id="icone-512">
+		<rect id="placa_00000116925871373482449940000005160854725755785380_" style="fill:#121515;" width="512" height="512"/>
+		<g id="simbolo_00000137089731691537291240000013676074733759731092_">
+			<polygon id="painel-alto_00000180350391132908039480000006988172351489065871_" style="fill:#F1F2F0;" points="64,64 448,64 
+				448,160 160,160 160,304 64,304 			"/>
+			<polygon id="painel-baixo_00000069358800303692314810000001787631001611840896_" style="fill:#F1F2F0;" points="448,448 64,448 
+				64,352 352,352 352,208 448,208 			"/>
+			
+				<rect id="sinal_00000074438784983530731710000018023080635016634794_" x="208" y="208" style="fill:#F04E12;" width="96" height="96"/>
+		</g>
+	</g>
+</g>
+</svg>

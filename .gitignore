@@ -1,0 +1,7 @@
+dependencias/
+build/
+dist/
+marca/scripts/
+marca/*.ai
+marca/*.pdf
+marca/POSICIONAMENTO.md
