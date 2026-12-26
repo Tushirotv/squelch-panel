@@ -24,6 +24,7 @@ O Squelch Panel é um plugin gratuito e de código aberto para o OBS Studio no W
 
 **Informações da live**
 - Troca título e categoria na Twitch, na Kick e no YouTube de uma vez.
+- Busca de jogos com a capa e quanta gente está assistindo na Twitch e na Kick, e confere se o jogo existe nas duas antes de aplicar.
 - No YouTube, também descrição, privacidade e thumbnail. Se não houver live, ele cria.
 
 ## Instalar

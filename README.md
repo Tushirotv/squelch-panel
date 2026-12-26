@@ -24,6 +24,7 @@ Squelch Panel is a free, open source plugin for OBS Studio on Windows, made for 
 
 **Live info**
 - Change title and category on Twitch, Kick and YouTube at once.
+- Game search with cover art and how many people are watching on Twitch and Kick, and a check that the game exists on both before you apply.
 - On YouTube, also description, privacy and thumbnail. It creates the broadcast if there is none.
 
 ## Install
