@@ -380,7 +380,9 @@ void PainelInfo::abrirContas()
 		const QString nome = NOMES[i];
 		auto *aba = new QWidget(abas);
 		auto *form = new QFormLayout(aba);
-		auto *passos = new QLabel(T("Conta.Passos." + nome).replace("\\n", "\n"), aba);
+		// Na Twitch o app ja vem pronto: nada a cadastrar
+		const bool pronto = c->plataforma == Plataforma::Twitch && !c->config().app.isEmpty() && c->config().app == enderecos().twitchApp;
+		auto *passos = new QLabel(T(pronto ? QString("Conta.Pronto") : "Conta.Passos." + nome).replace("\\n", "\n"), aba);
 		passos->setWordWrap(true);
 		passos->setTextInteractionFlags(Qt::TextSelectableByMouse);
 		form->addRow(passos);
@@ -391,7 +393,8 @@ void PainelInfo::abrirContas()
 			connect(b, &QPushButton::clicked, &janela, [endereco] { QDesktopServices::openUrl(QUrl(endereco)); });
 			paginas->addWidget(b);
 		};
-		if (c->plataforma == Plataforma::Twitch) {
+		if (pronto) {
+		} else if (c->plataforma == Plataforma::Twitch) {
 			pagina("Conta.AbrirPagina", "https://dev.twitch.tv/console/apps/create");
 		} else if (c->plataforma == Plataforma::Kick) {
 			pagina("Conta.AbrirPagina", "https://kick.com/settings/developer");
@@ -405,7 +408,10 @@ void PainelInfo::abrirContas()
 		form->addRow(paginas);
 
 		auto *app = new QLineEdit(c->config().app, aba);
-		form->addRow(T("Conta.App"), app);
+		if (pronto)
+			app->hide();
+		else
+			form->addRow(T("Conta.App"), app);
 		QLineEdit *segredo = nullptr;
 		if (c->precisaSegredo()) {
 			segredo = new QLineEdit(c->config().segredo, aba);

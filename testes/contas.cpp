@@ -90,6 +90,12 @@ int testarContas(const QString &porta, const QString &pasta)
 
 	// Twitch, por codigo
 	Conta &t = contas->twitch, &k = contas->kick, &y = contas->youtube;
+	enderecos().twitchApp = "embutido";
+	t.carregar({});
+	conferir(t.estado() == Conta::Estado::Desligada && t.config().app == "embutido", "twitch: sem app proprio, usa o do plugin");
+	t.carregar({"proprio", "", "", "", ""});
+	conferir(t.config().app == "proprio", "twitch: app proprio tem preferencia");
+	enderecos().twitchApp.clear();
 	t.definirApp("errado", "");
 	t.autorizar();
 	conferir(ate([&] { return t.estado() == Conta::Estado::Desligada; }) && t.erro() == "Conta.AppRecusado", "twitch: app errado avisado");

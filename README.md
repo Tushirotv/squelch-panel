@@ -43,7 +43,7 @@ To uninstall, close OBS and delete the `squelch-panel` folder.
 
 **Twitch and Kick chat.** Type the channel names. No login needed.
 
-**Title, category and YouTube chat.** These need authorization, and for now you use your own app on each platform. The **Accounts** window shows the steps and opens the right page. Twitch asks for two-factor authentication before it lets you create an app.
+**Title, category and YouTube chat.** These need authorization, in the **Accounts** window (the gear in the Live info dock). On Twitch, click authorize and confirm on the site. On Kick and YouTube, for now, you use your own app: the window shows the steps and opens the right page.
 
 ## Privacy
 

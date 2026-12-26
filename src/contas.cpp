@@ -13,7 +13,11 @@
 
 Enderecos &enderecos()
 {
-	static Enderecos e;
+	static Enderecos e = [] {
+		Enderecos x;
+		x.twitchApp = "oaxxnjktcuzgmu3f17ir03pga5z4mo";
+		return x;
+	}();
 	return e;
 }
 
@@ -153,8 +157,10 @@ void Conta::carregar(const ConfigConta &c)
 	renovando_ = false;
 	acesso_.clear();
 	config_ = c;
+	if (plataforma == Plataforma::Twitch && config_.app.isEmpty())
+		config_.app = enderecos().twitchApp;
 	soltarFila(QByteArray());
-	const bool temApp = !c.app.isEmpty() && (!precisaSegredo() || !c.segredo.isEmpty());
+	const bool temApp = !config_.app.isEmpty() && (!precisaSegredo() || !c.segredo.isEmpty());
 	mudar(!temApp ? Estado::SemApp : c.renovar.isEmpty() ? Estado::Desligada : Estado::Ligada);
 	if (estado_ == Estado::Ligada)
 		renovar(); // confere a autorizacao e, na Twitch, evita que ela venca por falta de uso

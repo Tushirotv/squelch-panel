@@ -43,7 +43,7 @@ Para desinstalar, feche o OBS e apague a pasta `squelch-panel`.
 
 **Chat da Twitch e da Kick.** Escreva o nome dos canais. Não precisa de login.
 
-**Título, categoria e chat do YouTube.** Precisam de autorização e, por enquanto, você usa um app seu em cada plataforma. A janela **Contas** mostra os passos e abre a página certa. A Twitch exige a autenticação de dois fatores para criar o app.
+**Título, categoria e chat do YouTube.** Precisam de autorização, na janela **Contas** (a engrenagem do painel Informações da live). Na Twitch, clique em autorizar e confirme no site. Na Kick e no YouTube, por enquanto, você usa um app seu: a janela mostra os passos e abre a página certa.
 
 ## Privacidade
 
